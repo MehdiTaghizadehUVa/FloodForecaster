@@ -136,23 +136,12 @@ FloodForecaster/
 └── .gitignore                   # Git ignore rules
 ```
 
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## License
-
-This work is licensed under the Apache License 2.0. See LICENSE file for details.
-
 ## Contact
 
 For questions, feedback, or collaborations:
 
 - **Mehdi Taghizadeh** – <jrj6wm@virginia.edu>
-- **Zanko Zandsalimi** – <mfx2uq@virginia.edu>
-- **Mohammad Amin Nabian** – <mnabian@nvidia.com>
-- **Jonathan L. Goodall** – <jlg7h@virginia.edu>
-- **Negin Alemazkoor** (Corresponding Author) – <na7fp@virginia.edu>
+- **Negin Alemazkoor** – <na7fp@virginia.edu>
 
 ## Citation
 
