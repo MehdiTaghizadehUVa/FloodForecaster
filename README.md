@@ -2,7 +2,10 @@
 
 Utilities for generating synthetic inflow hydrographs, running HEC-RAS plans through Windows COM automation, and exporting HEC-RAS results in the file contract consumed by FloodForecaster.
 
-The model and training pipeline live in the [PhysicsNeMo FloodForecaster example](https://github.com/NVIDIA/physicsnemo/tree/main/examples/weather/flood_modeling/flood_forecaster).
+The model and training pipeline live in the [PhysicsNeMo FloodForecaster example](https://github.com/MehdiTaghizadehUVa/modulus/tree/main/examples/weather/flood_modeling/flood_forecaster).
+
+The HEC-RAS source and target-domain projects used by this generator are
+archived on Zenodo: [FloodForecaster HEC-RAS Projects](https://doi.org/10.5281/zenodo.21631205).
 
 ## Requirements
 
@@ -150,6 +153,9 @@ FloodForecaster/
 ```
 
 ## Citation
+
+The reusable project dataset is available at
+[https://doi.org/10.5281/zenodo.21631205](https://doi.org/10.5281/zenodo.21631205).
 
 ```bibtex
 @article{taghizadeh2025floodforecaster,
