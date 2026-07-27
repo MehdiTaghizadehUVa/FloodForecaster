@@ -25,6 +25,7 @@ from .hec_ras_automation import (
     format_hydrograph_values,
     modify_u01_file,
     read_hydrographs,
+    resolve_plan_hdf_path,
     run_hec_ras_simulation,
     run_simulation_batch,
 )
@@ -39,6 +40,7 @@ __all__ = [
     "read_hydrographs",
     "format_hydrograph_values",
     "modify_u01_file",
+    "resolve_plan_hdf_path",
     "run_hec_ras_simulation",
     "extract_and_save_data",
     "run_simulation_batch",

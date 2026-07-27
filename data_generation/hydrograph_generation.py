@@ -21,6 +21,9 @@ This module provides functions for generating synthetic hydrographs from
 base hydrograph templates using random scaling factors.
 """
 
+import os
+import re
+import tempfile
 from pathlib import Path
 from typing import Optional, Tuple, Union
 
@@ -73,17 +76,40 @@ def generate_synthetic_hydrographs(
     >>> synthetic.shape
     (n_timesteps, 10)
     """
+    if isinstance(num_synthetic, bool) or not isinstance(num_synthetic, int):
+        raise TypeError(
+            f"num_synthetic must be an integer, got {type(num_synthetic).__name__}"
+        )
     if num_synthetic <= 0:
         raise ValueError(f"num_synthetic must be positive, got {num_synthetic}")
 
-    if scale_range[0] >= scale_range[1] or scale_range[0] <= 0:
+    if not isinstance(scale_range, (tuple, list)) or len(scale_range) != 2:
+        raise ValueError(
+            f"scale_range must contain exactly two values, got {scale_range}"
+        )
+    try:
+        min_scale, max_scale = (float(value) for value in scale_range)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"scale_range must contain numeric values, got {scale_range}"
+        ) from exc
+    if (
+        not np.isfinite(min_scale)
+        or not np.isfinite(max_scale)
+        or min_scale <= 0
+        or min_scale >= max_scale
+    ):
         raise ValueError(
             f"scale_range must be (min, max) with 0 < min < max, got {scale_range}"
         )
 
-    # Set random seed if provided
-    if random_seed is not None:
-        np.random.seed(random_seed)
+    if random_seed is not None and (
+        isinstance(random_seed, bool) or not isinstance(random_seed, int)
+    ):
+        raise TypeError(
+            f"random_seed must be an integer or None, got {type(random_seed).__name__}"
+        )
+    rng = np.random.default_rng(random_seed)
 
     # Load base hydrographs if path provided
     if isinstance(base_hydrographs, (str, Path)):
@@ -91,30 +117,36 @@ def generate_synthetic_hydrographs(
 
     if not isinstance(base_hydrographs, pd.DataFrame):
         raise TypeError(
-            f"base_hydrographs must be DataFrame, str, or Path, got {type(base_hydrographs)}"
+            "base_hydrographs must be DataFrame, str, or Path, got "
+            f"{type(base_hydrographs)}"
         )
 
-    num_base = base_hydrographs.shape[1]
+    if base_hydrographs.shape[0] == 0:
+        raise ValueError("base_hydrographs must contain at least one timestep")
+
+    try:
+        numeric_hydrographs = base_hydrographs.apply(pd.to_numeric, errors="raise")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("base_hydrographs must contain only numeric values") from exc
+    base_values = numeric_hydrographs.to_numpy(dtype=np.float64, copy=False)
+    if not np.isfinite(base_values).all():
+        raise ValueError("base_hydrographs must contain only finite values")
+
+    num_base = numeric_hydrographs.shape[1]
     if num_base == 0:
         raise ValueError("base_hydrographs must contain at least one column")
 
-    synthetic_hydrographs = []
-
-    for _ in range(num_synthetic):
-        # Select a random base hydrograph
-        random_base = base_hydrographs.iloc[:, np.random.randint(0, num_base)]
-        # Multiply its values by a random number within scale_range
-        random_factor = np.random.uniform(scale_range[0], scale_range[1])
-        synthetic_hydrograph = random_base * random_factor
-        synthetic_hydrographs.append(synthetic_hydrograph.values)
-
-    # Convert to DataFrame
-    synthetic_hydrographs_df = pd.DataFrame(synthetic_hydrographs).transpose()
-
+    selected_columns = rng.integers(0, num_base, size=num_synthetic)
+    scale_factors = rng.uniform(min_scale, max_scale, size=num_synthetic)
+    with np.errstate(over="ignore", invalid="ignore"):
+        synthetic_values = base_values[:, selected_columns] * scale_factors
+    if not np.isfinite(synthetic_values).all():
+        raise ValueError(
+            "Scaling generated non-finite hydrograph values; reduce scale_range "
+            "or the magnitude of the base data"
+        )
     headers = [f"T{i}" for i in range(1, 1 + num_synthetic)]
-    synthetic_hydrographs_df.columns = headers
-
-    return synthetic_hydrographs_df
+    return pd.DataFrame(synthetic_values, columns=headers)
 
 
 def save_hydrographs(
@@ -137,10 +169,61 @@ def save_hydrographs(
 
     Raises
     ------
+    TypeError
+        If ``hydrographs`` is not a DataFrame.
+    ValueError
+        If values are empty, non-numeric, non-finite, or identifiers are
+        unsafe for FloodForecaster file names.
     OSError
         If the file cannot be written.
     """
+    if not isinstance(hydrographs, pd.DataFrame):
+        raise TypeError("hydrographs must be a pandas DataFrame")
+    if hydrographs.empty or hydrographs.shape[1] == 0:
+        raise ValueError("hydrographs must contain at least one row and one column")
+    if (
+        not isinstance(delimiter, str)
+        or not delimiter
+        or "\n" in delimiter
+        or "\r" in delimiter
+    ):
+        raise ValueError("delimiter must be a non-empty string without newlines")
+
+    column_names = [str(column) for column in hydrographs.columns]
+    if len(set(column_names)) != len(column_names) or any(
+        re.fullmatch(r"[A-Za-z0-9_.-]+", name) is None for name in column_names
+    ):
+        raise ValueError(
+            "hydrograph column names must be unique and contain only letters, "
+            "numbers, periods, underscores, or hyphens"
+        )
+    try:
+        numeric_hydrographs = hydrographs.apply(pd.to_numeric, errors="raise")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("hydrographs must contain only numeric values") from exc
+    if not np.isfinite(numeric_hydrographs.to_numpy(dtype=np.float64)).all():
+        raise ValueError("hydrographs must contain only finite values")
+
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    hydrographs.to_csv(output_path, sep=delimiter, index=False, header=True)
+    temp_fd, temp_name = tempfile.mkstemp(
+        prefix=f".{output_path.name}.",
+        suffix=".tmp",
+        dir=output_path.parent,
+        text=True,
+    )
+    os.close(temp_fd)
+    try:
+        numeric_hydrographs.to_csv(
+            temp_name,
+            sep=delimiter,
+            index=False,
+            header=True,
+            encoding="utf-8",
+            lineterminator="\n",
+        )
+        os.replace(temp_name, output_path)
+    finally:
+        if os.path.exists(temp_name):
+            os.unlink(temp_name)
 

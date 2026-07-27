@@ -47,6 +47,7 @@ Thumbs.db
 output/
 results/
 temp/
+test-output.xml
 *.txt
 !requirements.txt
 !README.md
